@@ -467,7 +467,7 @@ const obtenerEstadisticasJugador = async (req, res) => {
       });
 
     const equiposDocs = await Equipo.find({ 'jugadores.jugador': jugadorId, activo: true })
-      .select('nombre tipo pais ciudad logo jugadores')
+      .select('nombre tipo pais ciudad logo colorPrincipal colorSecundario jugadores')
       .lean();
 
     const equipos = equiposDocs.map((e) => {
@@ -479,6 +479,8 @@ const obtenerEstadisticasJugador = async (req, res) => {
         pais: e.pais,
         ciudad: e.ciudad,
         logo: e.logo || '',
+        colorPrincipal: e.colorPrincipal || '#000000',
+        colorSecundario: e.colorSecundario || '#FFFFFF',
         activo: isMembershipActive(row),
         fechaIngreso: row?.fechaIngreso || null,
         fechaHasta: row?.fechaHasta || null
@@ -581,7 +583,7 @@ const obtenerEquiposJugador = async (req, res) => {
       'jugadores.jugador': id,
       activo: true
     })
-      .select('nombre tipo ciudad logo jugadores')
+      .select('nombre tipo ciudad logo colorPrincipal colorSecundario jugadores')
       .lean();
 
     const equiposConDetalle = [];
@@ -596,6 +598,8 @@ const obtenerEquiposJugador = async (req, res) => {
           tipo: eq.tipo,
           ciudad: eq.ciudad,
           logo: eq.logo,
+          colorPrincipal: eq.colorPrincipal || '#000000',
+          colorSecundario: eq.colorSecundario || '#FFFFFF',
           numeroCamiseta: entrada?.numeroCamiseta,
           posicion: entrada?.posicion,
           activo: activa,
