@@ -6,7 +6,7 @@ const Estadistica = require('../models/Estadistica');
 // Crear nuevo jugador
 const crearJugador = async (req, res) => {
   try {
-    const { usuario, nombre, apellido, fechaNacimiento, posicion, numeroCamiseta, email, telefono, equipo, activo } = req.body;
+    const { usuario, nombre, apellido, fechaNacimiento, posicion, numeroCamiseta, email, telefono, equipo, activo, foto } = req.body;
 
     // Si se proporciona un usuario, verificar que existe
     if (usuario) {
@@ -39,6 +39,7 @@ const crearJugador = async (req, res) => {
       email,
       telefono,
       equipo,
+      foto: typeof foto === 'string' ? foto.trim() : '',
       activo
     });
 
@@ -348,8 +349,8 @@ const obtenerEstadisticasJugador = async (req, res) => {
 
     try {
       const eventosQuery = eventoId
-        ? Evento.find({ _id: eventoId }).select('titulo fechaInicio fechaFin datosEspecificos').lean()
-        : Evento.find({}).select('titulo fechaInicio fechaFin datosEspecificos').lean();
+        ? Evento.find({ _id: eventoId }).select('titulo fecha fechaInicio fechaFin imagen datosEspecificos').lean()
+        : Evento.find({}).select('titulo fecha fechaInicio fechaFin imagen datosEspecificos').lean();
       const eventos = await eventosQuery;
 
       for (const ev of eventos || []) {
@@ -398,8 +399,9 @@ const obtenerEstadisticasJugador = async (req, res) => {
             eventoBucket = {
               eventoId: evId,
               titulo: ev.titulo || 'Evento',
-              fechaInicio: ev.fechaInicio || null,
+              fechaInicio: ev.fechaInicio || ev.fecha || null,
               fechaFin: ev.fechaFin || null,
+              imagen: ev.imagen || '',
               estadisticas: emptyStats(),
               partidos: []
             };
@@ -465,7 +467,7 @@ const obtenerEstadisticasJugador = async (req, res) => {
       });
 
     const equiposDocs = await Equipo.find({ 'jugadores.jugador': jugadorId, activo: true })
-      .select('nombre tipo pais ciudad jugadores')
+      .select('nombre tipo pais ciudad logo jugadores')
       .lean();
 
     const equipos = equiposDocs.map((e) => {
@@ -476,6 +478,7 @@ const obtenerEstadisticasJugador = async (req, res) => {
         tipo: e.tipo,
         pais: e.pais,
         ciudad: e.ciudad,
+        logo: e.logo || '',
         activo: isMembershipActive(row),
         fechaIngreso: row?.fechaIngreso || null,
         fechaHasta: row?.fechaHasta || null
@@ -487,11 +490,13 @@ const obtenerEstadisticasJugador = async (req, res) => {
       data: {
         jugador: {
           id: jugador._id,
+          _id: jugador._id,
           nombre: jugador.nombre,
           apellido: jugador.apellido,
           nombreCompleto: displayName(jugador),
           posicion: jugador.posicion,
           numeroCamiseta: jugador.numeroCamiseta || null,
+          foto: jugador.foto || '',
           activo: jugador.activo !== false
         },
         estadisticas,
@@ -731,7 +736,7 @@ const agregarJugadorAEquipo = async (req, res) => {
 const actualizarJugador = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nombre, apellido, posicion, numeroCamiseta, activo } = req.body;
+    const { nombre, apellido, posicion, numeroCamiseta, activo, foto } = req.body;
 
     const jugador = await Jugador.findByIdAndUpdate(
       id,
@@ -740,6 +745,7 @@ const actualizarJugador = async (req, res) => {
         ...(apellido !== undefined && { apellido: String(apellido).trim() }),
         ...(posicion !== undefined && { posicion }),
         ...(numeroCamiseta !== undefined && { numeroCamiseta: numeroCamiseta || null }),
+        ...(foto !== undefined && { foto: String(foto || '').trim() }),
         ...(activo !== undefined && { activo: activo !== false })
       },
       { new: true, runValidators: true }

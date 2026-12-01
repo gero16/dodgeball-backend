@@ -31,6 +31,11 @@ const jugadorSchema = new mongoose.Schema({
     min: [1, 'El número de camiseta debe ser mayor a 0'],
     max: [99, 'El número de camiseta no puede ser mayor a 99']
   },
+  foto: {
+    type: String,
+    default: '',
+    trim: true
+  },
   activo: {
     type: Boolean,
     default: true
