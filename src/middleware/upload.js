@@ -31,8 +31,12 @@ if (isCloudinaryEnabled) {
   storage = new CloudinaryStorage({
     cloudinary: cloudinaryLib,
     params: async (req, file) => {
+      const ruta = `${req.baseUrl || ''} ${req.route?.path || ''}`;
       let subfolder = process.env.CLOUDINARY_FOLDER || 'dodgeball/uploads';
-      if (req.route?.path?.includes('publicaciones')) {
+      // Fotos de jugadores: carpeta existente "dodgeball" + subcarpeta "jugadores"
+      if (ruta.includes('jugadores') && ruta.includes('foto')) {
+        subfolder = 'dodgeball/jugadores';
+      } else if (req.route?.path?.includes('publicaciones')) {
         subfolder = `${subfolder}/publicaciones`;
       } else if (req.route?.path?.includes('eventos')) {
         subfolder = `${subfolder}/eventos`;
@@ -56,10 +60,13 @@ if (isCloudinaryEnabled) {
   // Fallback: almacenamiento local
   storage = multer.diskStorage({
     destination: (req, file, cb) => {
+      const ruta = `${req.baseUrl || ''} ${req.route?.path || ''}`;
       let subfolder = 'general';
       
       // Determinar subcarpeta según el tipo de archivo
-      if (req.route?.path?.includes('publicaciones')) {
+      if (ruta.includes('jugadores') && ruta.includes('foto')) {
+        subfolder = 'jugadores';
+      } else if (req.route?.path?.includes('publicaciones')) {
         subfolder = 'publicaciones';
       } else if (req.route?.path?.includes('eventos')) {
         subfolder = 'eventos';

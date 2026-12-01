@@ -732,6 +732,52 @@ const agregarJugadorAEquipo = async (req, res) => {
   }
 };
 
+// Subir foto del jugador a Cloudinary (carpeta dodgeball/jugadores) y guardarla
+const subirFotoJugador = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tenés que elegir una imagen'
+      });
+    }
+
+    const foto = (req.file.path || req.file.secure_url || req.file.url || '').toString().trim();
+    if (!foto) {
+      return res.status(500).json({
+        success: false,
+        message: 'No se obtuvo la URL de Cloudinary'
+      });
+    }
+
+    const jugador = await Jugador.findByIdAndUpdate(
+      id,
+      { foto },
+      { new: true, runValidators: true }
+    );
+
+    if (!jugador) {
+      return res.status(404).json({
+        success: false,
+        message: 'Jugador no encontrado'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Foto actualizada',
+      data: { jugador, foto }
+    });
+  } catch (error) {
+    console.error('Error subiendo foto del jugador:', error);
+    res.status(500).json({
+      success: false,
+      message: 'No se pudo subir la foto'
+    });
+  }
+};
+
 // Actualizar jugador
 const actualizarJugador = async (req, res) => {
   try {
@@ -964,6 +1010,7 @@ module.exports = {
   crearJugador,
   obtenerJugador,
   obtenerJugadores,
+  subirFotoJugador,
   actualizarJugador,
   eliminarJugador,
   obtenerEquiposJugador,

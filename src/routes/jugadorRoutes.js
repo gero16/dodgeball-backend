@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { adminAuth } = require('../middleware/auth');
+const { upload, handleUploadError } = require('../middleware/upload');
 const {
   crearJugador,
   obtenerJugador,
   obtenerJugadores,
+  subirFotoJugador,
   actualizarJugador,
   eliminarJugador,
   obtenerEquiposJugador,
@@ -29,6 +31,7 @@ router.get('/:jugadorId/estadisticas', obtenerEstadisticasJugador);
 
 // Rutas protegidas (admin)
 router.post('/', adminAuth, crearJugador);
+router.post('/:id/foto', adminAuth, upload.single('foto'), handleUploadError, subirFotoJugador);
 router.put('/:id', adminAuth, actualizarJugador);
 router.delete('/:id', adminAuth, eliminarJugador);
 router.put('/:jugadorId/partido/:partidoId/equipo/:equipoId/estadisticas', adminAuth, actualizarEstadisticasJugador);
