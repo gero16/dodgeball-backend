@@ -65,7 +65,7 @@ const obtenerEquipoPorNombre = async (req, res) => {
       nombre: { $regex: new RegExp('^' + escapeRegex(nombre) + '$', 'i') },
       activo: true
     })
-      .populate('jugadores.jugador', 'nombre apellido posicion activo')
+      .populate('jugadores.jugador', 'nombre apellido posicion activo foto fotoEncuadre')
       .lean();
 
     if (!equipo) {
@@ -298,7 +298,7 @@ const obtenerEquipo = async (req, res) => {
     const { id } = req.params;
 
     const equipo = await Equipo.findById(id)
-      .populate('jugadores.jugador', 'nombre apellido posicion activo');
+      .populate('jugadores.jugador', 'nombre apellido posicion activo foto fotoEncuadre');
 
     if (!equipo) {
       return res.status(404).json({
