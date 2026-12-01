@@ -502,7 +502,10 @@ const obtenerEstadisticasJugador = async (req, res) => {
             y: Number.isFinite(Number(jugador.fotoEncuadre?.y)) ? Number(jugador.fotoEncuadre.y) : 50,
             zoom: Number.isFinite(Number(jugador.fotoEncuadre?.zoom)) ? Number(jugador.fotoEncuadre.zoom) : 1
           },
-          activo: jugador.activo !== false
+          activo: jugador.activo !== false,
+          usuario: jugador.usuario && typeof jugador.usuario === 'object'
+            ? { _id: jugador.usuario._id, nombre: jugador.usuario.nombre, email: jugador.usuario.email }
+            : null
         },
         estadisticas,
         porEvento,
@@ -787,7 +790,31 @@ const subirFotoJugador = async (req, res) => {
 const actualizarJugador = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nombre, apellido, posicion, numeroCamiseta, activo, foto, fotoEncuadre } = req.body;
+    const { nombre, apellido, posicion, numeroCamiseta, activo, foto, fotoEncuadre, usuario } = req.body;
+
+    let cambioUsuario;
+    if (usuario !== undefined) {
+      if (usuario === null || usuario === '') {
+        cambioUsuario = { usuario: null };
+      } else {
+        const Usuario = require('../models/Usuario');
+        const usuarioExiste = await Usuario.findById(usuario).select('_id');
+        if (!usuarioExiste) {
+          return res.status(404).json({
+            success: false,
+            message: 'Usuario no encontrado'
+          });
+        }
+        const ocupado = await Jugador.findOne({ usuario, _id: { $ne: id } }).select('nombre apellido');
+        if (ocupado) {
+          return res.status(400).json({
+            success: false,
+            message: `Ese usuario ya está asociado a ${[ocupado.nombre, ocupado.apellido].filter(Boolean).join(' ')}`
+          });
+        }
+        cambioUsuario = { usuario };
+      }
+    }
 
     const encuadre = fotoEncuadre && typeof fotoEncuadre === 'object'
       ? {
@@ -806,6 +833,7 @@ const actualizarJugador = async (req, res) => {
         ...(numeroCamiseta !== undefined && { numeroCamiseta: numeroCamiseta || null }),
         ...(foto !== undefined && { foto: String(foto || '').trim() }),
         ...(encuadre && { fotoEncuadre: encuadre }),
+        ...(cambioUsuario || {}),
         ...(activo !== undefined && { activo: activo !== false })
       },
       { new: true, runValidators: true }
@@ -832,6 +860,44 @@ const actualizarJugador = async (req, res) => {
     });
   }
 };
+
+// Jugador asociado al usuario con sesión iniciada: los handlers de abajo
+// reutilizan los del admin con el id resuelto desde el token.
+const CAMPOS_EDITABLES_PROPIOS = ['foto', 'fotoEncuadre', 'numeroCamiseta', 'posicion'];
+
+const conMiJugador = (handler, paramName) => async (req, res) => {
+  try {
+    const jugador = await Jugador.findOne({ usuario: req.usuario._id, activo: { $ne: false } }).select('_id');
+    if (!jugador) {
+      return res.status(404).json({
+        success: false,
+        code: 'SIN_JUGADOR',
+        message: 'Tu cuenta todavía no está asociada a un jugador'
+      });
+    }
+    req.params[paramName] = String(jugador._id);
+    return handler(req, res);
+  } catch (error) {
+    console.error('Error resolviendo el jugador del usuario:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error interno del servidor'
+    });
+  }
+};
+
+const obtenerMiJugador = conMiJugador(obtenerEstadisticasJugador, 'jugadorId');
+
+const subirMiFoto = conMiJugador(subirFotoJugador, 'id');
+
+const actualizarMiJugador = conMiJugador((req, res) => {
+  const permitido = {};
+  for (const campo of CAMPOS_EDITABLES_PROPIOS) {
+    if (req.body[campo] !== undefined) permitido[campo] = req.body[campo];
+  }
+  req.body = permitido;
+  return actualizarJugador(req, res);
+}, 'id');
 
 // Eliminar jugador (soft delete - desactivar)
 const eliminarJugador = async (req, res) => {
@@ -1026,6 +1092,9 @@ module.exports = {
   obtenerJugadores,
   subirFotoJugador,
   actualizarJugador,
+  obtenerMiJugador,
+  subirMiFoto,
+  actualizarMiJugador,
   eliminarJugador,
   obtenerEquiposJugador,
   actualizarEstadisticasJugador,

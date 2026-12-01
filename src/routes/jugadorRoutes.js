@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { adminAuth } = require('../middleware/auth');
+const { auth, adminAuth } = require('../middleware/auth');
 const { upload, handleUploadError } = require('../middleware/upload');
 const {
   crearJugador,
@@ -8,6 +8,9 @@ const {
   obtenerJugadores,
   subirFotoJugador,
   actualizarJugador,
+  obtenerMiJugador,
+  subirMiFoto,
+  actualizarMiJugador,
   eliminarJugador,
   obtenerEquiposJugador,
   actualizarEstadisticasJugador,
@@ -19,6 +22,11 @@ const {
   listarTransferenciasJugador,
   listarTransferencias
 } = require('../controllers/jugadorController');
+
+// Jugador del usuario con sesión iniciada (antes de '/:id' para que "yo" no se tome como id)
+router.get('/yo', auth, obtenerMiJugador);
+router.put('/yo', auth, actualizarMiJugador);
+router.post('/yo/foto', auth, upload.single('foto'), handleUploadError, subirMiFoto);
 
 // Rutas públicas (lectura)
 router.get('/', obtenerJugadores);

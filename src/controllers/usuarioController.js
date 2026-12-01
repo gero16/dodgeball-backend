@@ -442,6 +442,51 @@ const obtenerUsuarios = async (req, res) => {
   }
 };
 
+// Buscar usuarios por nombre o email (admin), con datos mínimos para asociarlos a un jugador
+const buscarUsuarios = async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) {
+      return res.json({ success: true, data: { usuarios: [] } });
+    }
+    const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const patron = new RegExp(escapeRegex(q), 'i');
+    const usuarios = await Usuario.find({
+      activo: true,
+      $or: [{ nombre: patron }, { email: patron }]
+    })
+      .select('_id nombre email')
+      .sort({ nombre: 1 })
+      .limit(10)
+      .lean();
+
+    const Jugador = require('../models/Jugador');
+    const asociados = await Jugador.find({ usuario: { $in: usuarios.map((u) => u._id) } })
+      .select('_id nombre apellido usuario')
+      .lean();
+    const jugadorPorUsuario = new Map(asociados.map((j) => [String(j.usuario), j]));
+
+    res.json({
+      success: true,
+      data: {
+        usuarios: usuarios.map((u) => {
+          const j = jugadorPorUsuario.get(String(u._id));
+          return {
+            ...u,
+            jugadorAsociado: j ? { _id: j._id, nombre: j.nombre, apellido: j.apellido } : null
+          };
+        })
+      }
+    });
+  } catch (error) {
+    console.error('Error al buscar usuarios:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error interno del servidor'
+    });
+  }
+};
+
 // Obtener un usuario por ID (admin)
 const obtenerUsuarioPorId = async (req, res) => {
   try {
@@ -628,6 +673,7 @@ module.exports = {
   actualizarPerfil,
   cambiarPassword,
   obtenerUsuarios,
+  buscarUsuarios,
   obtenerUsuarioPorId,
   actualizarUsuarioAdmin,
   eliminarUsuario

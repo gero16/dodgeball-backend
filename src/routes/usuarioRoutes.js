@@ -14,11 +14,12 @@ const {
   actualizarPerfil,
   cambiarPassword,
   obtenerUsuarios,
+  buscarUsuarios,
   obtenerUsuarioPorId,
   actualizarUsuarioAdmin,
   eliminarUsuario
 } = require('../controllers/usuarioController');
-const { auth, superAdminAuth } = require('../middleware/auth');
+const { auth, adminAuth, superAdminAuth } = require('../middleware/auth');
 const { validateUsuario, validateLogin } = require('../middleware/validation');
 
 // Rutas públicas
@@ -33,6 +34,9 @@ router.post('/cerrar-sesion', auth, cerrarSesion);
 router.get('/sesiones', auth, obtenerMisSesiones);
 router.delete('/sesiones/:id', auth, revocarMiSesion);
 router.delete('/sesiones', auth, revocarMisSesiones);
+
+// Admin: buscar usuarios para asociarlos a un jugador
+router.get('/buscar', adminAuth, buscarUsuarios);
 
 // Rutas de superadmin (gestión de usuarios y roles)
 router.get('/usuarios', superAdminAuth, obtenerUsuarios);
