@@ -497,6 +497,11 @@ const obtenerEstadisticasJugador = async (req, res) => {
           posicion: jugador.posicion,
           numeroCamiseta: jugador.numeroCamiseta || null,
           foto: jugador.foto || '',
+          fotoEncuadre: {
+            x: Number.isFinite(Number(jugador.fotoEncuadre?.x)) ? Number(jugador.fotoEncuadre.x) : 50,
+            y: Number.isFinite(Number(jugador.fotoEncuadre?.y)) ? Number(jugador.fotoEncuadre.y) : 50,
+            zoom: Number.isFinite(Number(jugador.fotoEncuadre?.zoom)) ? Number(jugador.fotoEncuadre.zoom) : 1
+          },
           activo: jugador.activo !== false
         },
         estadisticas,
@@ -753,7 +758,7 @@ const subirFotoJugador = async (req, res) => {
 
     const jugador = await Jugador.findByIdAndUpdate(
       id,
-      { foto },
+      { foto, fotoEncuadre: { x: 50, y: 50, zoom: 1 } },
       { new: true, runValidators: true }
     );
 
@@ -782,7 +787,15 @@ const subirFotoJugador = async (req, res) => {
 const actualizarJugador = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nombre, apellido, posicion, numeroCamiseta, activo, foto } = req.body;
+    const { nombre, apellido, posicion, numeroCamiseta, activo, foto, fotoEncuadre } = req.body;
+
+    const encuadre = fotoEncuadre && typeof fotoEncuadre === 'object'
+      ? {
+          x: Math.min(100, Math.max(0, Number(fotoEncuadre.x) || 0)),
+          y: Math.min(100, Math.max(0, Number(fotoEncuadre.y) || 0)),
+          zoom: Math.min(4, Math.max(1, Number(fotoEncuadre.zoom) || 1))
+        }
+      : null;
 
     const jugador = await Jugador.findByIdAndUpdate(
       id,
@@ -792,6 +805,7 @@ const actualizarJugador = async (req, res) => {
         ...(posicion !== undefined && { posicion }),
         ...(numeroCamiseta !== undefined && { numeroCamiseta: numeroCamiseta || null }),
         ...(foto !== undefined && { foto: String(foto || '').trim() }),
+        ...(encuadre && { fotoEncuadre: encuadre }),
         ...(activo !== undefined && { activo: activo !== false })
       },
       { new: true, runValidators: true }

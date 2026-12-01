@@ -36,6 +36,11 @@ const jugadorSchema = new mongoose.Schema({
     default: '',
     trim: true
   },
+  fotoEncuadre: {
+    x: { type: Number, default: 50, min: 0, max: 100 },
+    y: { type: Number, default: 50, min: 0, max: 100 },
+    zoom: { type: Number, default: 1, min: 1, max: 4 }
+  },
   activo: {
     type: Boolean,
     default: true
