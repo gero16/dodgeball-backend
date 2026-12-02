@@ -3,7 +3,7 @@ const Equipo = require('../models/Equipo');
 const Jugador = require('../models/Jugador');
 const Evento = require('../models/Evento');
 const Estadistica = require('../models/Estadistica');
-const { calcularIndices } = require('../utils/estadisticas');
+const { calcularIndices, jugadoresDePartido } = require('../utils/estadisticas');
 
 // Crear nuevo equipo
 const crearEquipo = async (req, res) => {
@@ -236,10 +236,28 @@ const obtenerPartidosYEstadisticasEquipo = async (req, res) => {
       statsAcum.golesFavor += Number(eq.golesFavor) || 0;
       statsAcum.golesContra += Number(eq.golesContra) || 0;
 
+      const desdePartidos = [];
+      for (const p of partidosDelEquipo) {
+        if (p?.estado && p.estado !== 'finalizado') continue;
+        const side = norm(p.equipoLocal) === nombreNorm ? 'local' : 'visitante';
+        for (const j of jugadoresDePartido(p)) {
+          const jSide = j.equipo === 'visitante' ? 'visitante' : 'local';
+          if (jSide !== side) continue;
+          desdePartidos.push(j);
+        }
+      }
+
       const ligaStats = liga?.estadisticasLiga || campeonato?.estadisticasLiga || torneo?.estadisticasLiga || [];
-      if (ligaStats.length > 0) {
-        // Agregar estadísticas detalladas del equipo (suma de todos los jugadores)
-        const jugadoresStats = ligaStats.filter((j) => norm(j.equipoNombre) === nombreNorm);
+      const jugadoresStats = desdePartidos.length > 0
+        ? desdePartidos.map((j) => ({
+          ...j,
+          esquives: j.esquives ?? j.dodges,
+          esquivesExitosos: j.esquivesExitosos,
+          catchesIntentos: j.catchesIntentos
+        }))
+        : ligaStats.filter((j) => norm(j.equipoNombre) === nombreNorm);
+
+      if (jugadoresStats.length > 0) {
         for (const j of jugadoresStats) {
           statsAcum.hits += Number(j.hits) || 0;
           statsAcum.catches += Number(j.catches) || 0;

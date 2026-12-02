@@ -2,7 +2,7 @@ const Jugador = require('../models/Jugador');
 const Equipo = require('../models/Equipo');
 const Evento = require('../models/Evento');
 const Estadistica = require('../models/Estadistica');
-const { calcularIndices } = require('../utils/estadisticas');
+const { calcularIndices, jugadoresDePartido } = require('../utils/estadisticas');
 
 // Crear nuevo jugador
 const crearJugador = async (req, res) => {
@@ -383,7 +383,8 @@ const obtenerEstadisticasJugador = async (req, res) => {
         };
 
         for (const p of partidos) {
-          const rows = Array.isArray(p?.estadisticasJugadores) ? p.estadisticasJugadores : [];
+          if (p?.estado && p.estado !== 'finalizado') continue;
+          const rows = jugadoresDePartido(p);
           const matchedRows = rows.filter((j) => normalizeName(j?.nombreJugador) === nameKey);
           if (!matchedRows.length) continue;
 
@@ -435,19 +436,38 @@ const obtenerEstadisticasJugador = async (req, res) => {
             estadisticas: partidoStats
           });
         }
+
+        if (!porEventoMap.has(evId)) {
+          const ligaStats = ds.liga?.estadisticasLiga || ds.campeonato?.estadisticasLiga || ds.torneo?.estadisticasLiga || [];
+          const matchedLiga = ligaStats.filter((j) => normalizeName(j?.nombreJugador) === nameKey);
+          if (matchedLiga.length) {
+            const ligaStatsSum = emptyStats();
+            for (const j of matchedLiga) {
+              addRowToStats(ligaStatsSum, j);
+              addRowToStats(fromEventos, j);
+            }
+            ligaStatsSum.partidosJugados = matchedLiga.reduce((s, j) => s + (parseInt(j.partidosJugados, 10) || 0), 0);
+            fromEventos.partidosJugados += ligaStatsSum.partidosJugados;
+            porEventoMap.set(evId, {
+              eventoId: evId,
+              titulo: ev.titulo || 'Evento',
+              fechaInicio: ev.fechaInicio || ev.fecha || null,
+              fechaFin: ev.fechaFin || null,
+              imagen: ev.imagen || '',
+              estadisticas: ligaStatsSum,
+              partidos: []
+            });
+          }
+        }
       }
     } catch (evErr) {
       console.warn('No se pudieron sumar stats desde eventos:', evErr?.message);
     }
 
-    // Preferir la fuente más rica por campo (evitar doble conteo cuando ambas existen)
-    const estadisticas = emptyStats();
-    for (const k of Object.keys(estadisticas)) {
-      estadisticas[k] = Math.max(fromCollection[k] || 0, fromEventos[k] || 0);
-    }
-    estadisticas.fuente = (fromEventos.tirosTotales + fromEventos.setsJugados) >= (fromCollection.tirosTotales + fromCollection.setsJugados)
-      ? 'eventos'
-      : 'estadistica';
+    const volumen = (s) => (s.tirosTotales || 0) + (s.hits || 0) + (s.setsJugados || 0);
+    const estadisticas = volumen(fromEventos) > 0
+      ? { ...fromEventos, fuente: 'eventos' }
+      : { ...fromCollection, fuente: 'estadistica' };
 
     const porEvento = Array.from(porEventoMap.values())
       .map((ev) => ({

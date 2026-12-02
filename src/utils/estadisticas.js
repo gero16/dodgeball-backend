@@ -13,7 +13,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
  * Ataque, defensa y poder a partir de totales acumulados.
  * Ataque penaliza cada catch recibido con 5.
  * Defensa es la de la planilla.
- * Poder en la liga usa la escala de esa columna.
+ * Poder es 0,65 × ataque + 0,35 × defensa.
  * Si sets o tiros son 0, ese término queda en 0.
  */
 function calcularIndices(stats = {}) {
@@ -43,8 +43,7 @@ function calcularIndices(stats = {}) {
   const exposicion = 0.2 * Math.sqrt(Math.max(0, tirosRecibidos));
   const defensa = neta + exposicion;
 
-  // Escala de la columna "PODER en la liga" de la planilla.
-  const poder = 2.534705165011727 * ataque + 2.263602682129169 * defensa + 15.899939583772717;
+  const poder = 0.65 * ataque + 0.35 * defensa;
 
   return {
     indiceAtaque: round2(ataque),
@@ -376,6 +375,71 @@ function agregarTotalesEquipoDesdeJugadores(estadisticasJugadores = []) {
   return sum;
 }
 
+/**
+ * Jugadores de un partido.
+ * Si hay detalle por set, el partido es la suma de esos sets.
+ * Si no, se usan los totales ya guardados en el partido.
+ */
+function jugadoresDePartido(partido) {
+  const sets = Array.isArray(partido?.estadisticasPorSet) ? partido.estadisticasPorSet : [];
+  const map = new Map();
+  let haySets = false;
+
+  for (const set of sets) {
+    const jugadores = Array.isArray(set?.jugadores) ? set.jugadores : [];
+    for (const raw of jugadores) {
+      const nombreJugador = (raw?.nombreJugador || raw?.nombre || '').toString().trim();
+      if (!nombreJugador) continue;
+      haySets = true;
+      const equipo = raw.equipo === 'visitante' ? 'visitante' : 'local';
+      const key = `${equipo}|${nombreJugador.toLowerCase()}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          nombreJugador,
+          equipo,
+          setsJugados: 0,
+          tirosTotales: 0,
+          hits: 0,
+          quemados: 0,
+          asistencias: 0,
+          tirosRecibidos: 0,
+          hitsRecibidos: 0,
+          dodges: 0,
+          esquivesExitosos: 0,
+          ponchado: 0,
+          catchesIntentos: 0,
+          catches: 0,
+          bloqueosIntentos: 0,
+          bloqueos: 0,
+          pisoLinea: 0,
+          catchesRecibidos: 0
+        });
+      }
+      const acc = map.get(key);
+      const jugo = raw.jugoSet === true || raw.jugoSet === 1 || raw.jugoSet === 'true';
+      if (jugo) acc.setsJugados += 1;
+      acc.tirosTotales += parseInt(raw.tirosTotales, 10) || 0;
+      acc.hits += parseInt(raw.hits, 10) || 0;
+      acc.quemados += parseInt(raw.quemados, 10) || 0;
+      acc.asistencias += parseInt(raw.asistencias, 10) || 0;
+      acc.tirosRecibidos += parseInt(raw.tirosRecibidos, 10) || 0;
+      acc.hitsRecibidos += parseInt(raw.hitsRecibidos, 10) || 0;
+      acc.dodges += parseInt(raw.dodges ?? raw.esquives, 10) || 0;
+      acc.esquivesExitosos += parseInt(raw.esquivesExitosos ?? raw.esquivesSinEsfuerzo, 10) || 0;
+      acc.ponchado += parseInt(raw.ponchado, 10) || 0;
+      acc.catchesIntentos += parseInt(raw.catchesIntentos ?? raw.catchesIntentados, 10) || 0;
+      acc.catches += parseInt(raw.catches, 10) || 0;
+      acc.bloqueosIntentos += parseInt(raw.bloqueosIntentos ?? raw.bloqueosIntentados, 10) || 0;
+      acc.bloqueos += parseInt(raw.bloqueos, 10) || 0;
+      acc.pisoLinea += parseInt(raw.pisoLinea, 10) || 0;
+      acc.catchesRecibidos += parseInt(raw.catchesRecibidos, 10) || 0;
+    }
+  }
+
+  if (haySets) return Array.from(map.values());
+  return Array.isArray(partido?.estadisticasJugadores) ? partido.estadisticasJugadores : [];
+}
+
 module.exports = {
   calcularIndices,
   calcularIndiceAtaque,
@@ -389,5 +453,6 @@ module.exports = {
   CAMPOS_STATS_SET,
   normalizeJugadorSetStats,
   agregarEstadisticasDesdeSets,
-  agregarTotalesEquipoDesdeJugadores
+  agregarTotalesEquipoDesdeJugadores,
+  jugadoresDePartido
 };

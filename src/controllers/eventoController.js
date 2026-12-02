@@ -1117,8 +1117,13 @@ const obtenerEstadisticasEvento = async (req, res) => {
       });
     }
 
-    // Si existen estadísticas de liga manuales, usarlas como fuente principal
-    const ligaStats = evento?.datosEspecificos?.liga?.estadisticasLiga;
+    // La planilla de liga solo se usa si ningún partido tiene jugadores cargados.
+    const partidosEvento = evento?.datosEspecificos?.liga?.partidos || [];
+    const hayStatsEnPartidos = partidosEvento.some((p) =>
+      (p?.estadisticasPorSet || []).some((s) => (s?.jugadores || []).some((j) => j?.nombreJugador))
+      || (p?.estadisticasJugadores || []).some((j) => j?.nombreJugador)
+    );
+    const ligaStats = hayStatsEnPartidos ? [] : evento?.datosEspecificos?.liga?.estadisticasLiga;
     let rankingGeneral = [];
     let porEquipoArray = [];
     let total = 0;
