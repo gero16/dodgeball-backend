@@ -2,39 +2,64 @@
  * Utilidades para cálculos de estadísticas de dodgeball
  */
 
+const numStat = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
 /**
- * Calcula el índice de ataque de un jugador
- * @param {Object} stats - Estadísticas del jugador
- * @returns {Number} - Índice de ataque
+ * Ataque, defensa y poder a partir de totales acumulados.
+ * Ataque = raw / √sets + 0.5 * raw / tiros.
+ * Defensa = (acciones positivas − impacto) / √sets + 0.2 * √tiros recibidos.
+ * Poder = 0.65 * ataque + 0.35 * defensa.
+ * Si el divisor es 0, ese término vale 0.
  */
+function calcularIndices(stats = {}) {
+  const hits = numStat(stats.hits);
+  const quemados = numStat(stats.quemados ?? stats.outs);
+  const asistencias = numStat(stats.asistencias);
+  const catchesRecibidos = numStat(stats.catchesRecibidos);
+  const setsJugados = numStat(stats.setsJugados);
+  const tirosTotales = numStat(stats.tirosTotales ?? stats.tirosRealizados);
+  const bloqueos = numStat(stats.bloqueos);
+  const catches = numStat(stats.catches);
+  const esquives = numStat(stats.esquives ?? stats.dodges);
+  const esquivesSinEsfuerzo = numStat(
+    stats.esquivesSinEsfuerzo ?? stats.esquivesExitosos ?? stats.dodgesExitosos
+  );
+  const hitsRecibidos = numStat(stats.hitsRecibidos);
+  const tirosRecibidos = numStat(stats.tirosRecibidos);
+
+  const rawAtaque = 0.5 * hits + quemados + 0.75 * asistencias - 0.5 * catchesRecibidos;
+  const volumenAtaque = setsJugados > 0 ? rawAtaque / Math.sqrt(setsJugados) : 0;
+  const eficienciaAtaque = tirosTotales > 0 ? rawAtaque / tirosTotales : 0;
+  const ataque = volumenAtaque + 0.5 * eficienciaAtaque;
+
+  const positivas = 0.75 * bloqueos + 5.5 * catches + 0.75 * esquives + 0.1 * esquivesSinEsfuerzo;
+  const impacto = hitsRecibidos - catches - bloqueos;
+  const neta = setsJugados > 0 ? (positivas - impacto) / Math.sqrt(setsJugados) : 0;
+  const exposicion = 0.2 * Math.sqrt(Math.max(0, tirosRecibidos));
+  const defensa = neta + exposicion;
+
+  return {
+    indiceAtaque: round2(ataque),
+    indiceDefensa: round2(defensa),
+    indicePoder: round2(0.65 * ataque + 0.35 * defensa)
+  };
+}
+
 function calcularIndiceAtaque(stats) {
-  // Fórmula basada en hits, quemados, asistencias y porcentaje de hits
-  const baseAtaque = (stats.hits * 2) + (stats.quemados * 3) + (stats.asistencias * 1);
-  const bonusPrecision = stats.porcentajeHits > 30 ? (stats.porcentajeHits - 30) * 0.1 : 0;
-  return Math.round((baseAtaque + bonusPrecision) * 100) / 100;
+  return calcularIndices(stats).indiceAtaque;
 }
 
-/**
- * Calcula el índice de defensa de un jugador
- * @param {Object} stats - Estadísticas del jugador
- * @returns {Number} - Índice de defensa
- */
 function calcularIndiceDefensa(stats) {
-  // Fórmula basada en catches, bloqueos, esquives y porcentajes
-  const baseDefensa = (stats.catches * 2) + (stats.bloqueos * 1.5) + (stats.esquivesExitosos * 1);
-  const bonusEficiencia = (stats.porcentajeCatches * 0.1) + (stats.porcentajeBloqueos * 0.05);
-  return Math.round((baseDefensa + bonusEficiencia) * 100) / 100;
+  return calcularIndices(stats).indiceDefensa;
 }
 
-/**
- * Calcula el índice de poder total de un jugador
- * @param {Object} stats - Estadísticas del jugador
- * @returns {Number} - Índice de poder
- */
 function calcularIndicePoder(stats) {
-  const ataque = calcularIndiceAtaque(stats);
-  const defensa = calcularIndiceDefensa(stats);
-  return Math.round((ataque + defensa) * 100) / 100;
+  return calcularIndices(stats).indicePoder;
 }
 
 /**
@@ -78,9 +103,7 @@ function calcularEstadisticasCompletas(stats) {
   
   return {
     ...estadisticasConPorcentajes,
-    indiceAtaque: calcularIndiceAtaque(estadisticasConPorcentajes),
-    indiceDefensa: calcularIndiceDefensa(estadisticasConPorcentajes),
-    indicePoder: calcularIndicePoder(estadisticasConPorcentajes)
+    ...calcularIndices(estadisticasConPorcentajes)
   };
 }
 
@@ -351,6 +374,7 @@ function agregarTotalesEquipoDesdeJugadores(estadisticasJugadores = []) {
 }
 
 module.exports = {
+  calcularIndices,
   calcularIndiceAtaque,
   calcularIndiceDefensa,
   calcularIndicePoder,

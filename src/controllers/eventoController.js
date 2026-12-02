@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   calcularEstadisticasCompletas,
+  calcularIndices,
   normalizeJugadorSetStats,
   agregarEstadisticasDesdeSets,
   agregarTotalesEquipoDesdeJugadores
@@ -545,9 +546,9 @@ async function recalcularEstadisticasLigaDesdePartidos(eventoId) {
       porcentajeOuts: computed.porcentajeOuts || 0,
       porcentajeCatches: computed.porcentajeCatches || 0,
       porcentajeBloqueos: computed.porcentajeBloqueos || 0,
-      indiceAtaque: computed.indiceAtaque || 0,
-      indiceDefensa: computed.indiceDefensa || 0,
-      indicePoder: computed.indicePoder || 0,
+      indiceAtaque: computed.indiceAtaque ?? 0,
+      indiceDefensa: computed.indiceDefensa ?? 0,
+      indicePoder: computed.indicePoder ?? 0,
       activo: true
     };
   });
@@ -679,9 +680,9 @@ const obtenerEstadisticasEventoCalculadas = async (req, res) => {
         porcentajeOuts: computed.porcentajeOuts || 0,
         porcentajeCatches: computed.porcentajeCatches || 0,
         porcentajeBloqueos: computed.porcentajeBloqueos || 0,
-        indiceAtaque: computed.indiceAtaque || 0,
-        indiceDefensa: computed.indiceDefensa || 0,
-        indicePoder: computed.indicePoder || 0
+        indiceAtaque: computed.indiceAtaque ?? 0,
+        indiceDefensa: computed.indiceDefensa ?? 0,
+        indicePoder: computed.indicePoder ?? 0
       };
 
       if (!equipo || equipo === item.equipo._id) {
@@ -1165,9 +1166,11 @@ const obtenerEstadisticasEvento = async (req, res) => {
           porcentajeOuts: calcPct(j.ponchado || 0, j.tirosRecibidos || 0),
           porcentajeCatches: calcPct(j.catches || 0, j.catchesIntentos || 0),
           porcentajeBloqueos: calcPct(j.bloqueos || 0, j.bloqueosIntentos || 0),
-          indiceAtaque: 0,
-          indiceDefensa: 0,
-          indicePoder: Number(j.poderLiga || 0)
+          ...calcularIndices({
+            ...j,
+            esquives: j.esquives || j.dodges || 0,
+            esquivesSinEsfuerzo: j.esquivesExitosos || j.esquivesSinEsfuerzo || 0
+          })
         };
       });
 
@@ -1180,7 +1183,7 @@ const obtenerEstadisticasEvento = async (req, res) => {
       }
 
       // Orden por poder
-      rankingGeneral.sort((a, b) => (b.indicePoder || 0) - (a.indicePoder || 0));
+      rankingGeneral.sort((a, b) => (b.indicePoder ?? 0) - (a.indicePoder ?? 0));
       total = rankingGeneral.length;
 
       // Agrupar por equipo
@@ -1363,7 +1366,12 @@ const upsertEstadisticasJugadores = async (req, res) => {
       const catchesRecibidos = parseInt(j.catchesRecibidos) || 0;
       const partidosJugados = parseInt(j.partidosJugados) || 0;
       const setsJugados = parseInt(j.setsJugados) || 0;
-      const indicePoder = Number(j.poderLiga || j.indicePoder || 0);
+      const indices = calcularIndices({
+        hits, quemados, asistencias, catchesRecibidos, setsJugados, tirosTotales,
+        bloqueos, catches, esquives,
+        esquivesSinEsfuerzo: esquivesExitosos,
+        hitsRecibidos, tirosRecibidos
+      });
 
       const update = {
         equipo: equipoDoc._id,
@@ -1390,9 +1398,9 @@ const upsertEstadisticasJugadores = async (req, res) => {
         porcentajeOuts: pct(ponchado, tirosRecibidos),
         porcentajeCatches: pct(catches, catchesIntentos),
         porcentajeBloqueos: pct(bloqueos, bloqueosIntentos),
-        indiceAtaque: Number(j.indiceAtaque || 0),
-        indiceDefensa: Number(j.indiceDefensa || 0),
-        indicePoder
+        indiceAtaque: indices.indiceAtaque,
+        indiceDefensa: indices.indiceDefensa,
+        indicePoder: indices.indicePoder
       };
 
       bulk.push({
@@ -1471,7 +1479,12 @@ const syncEstadisticasLigaAEstadisticaPorEvento = async (eventoId, jugadores) =>
     const catchesRecibidos = parseInt(j.catchesRecibidos) || 0;
     const partidosJugados = parseInt(j.partidosJugados) || 0;
     const setsJugados = parseInt(j.setsJugados) || 0;
-    const indicePoder = Number(j.poderLiga || j.indicePoder || 0);
+    const indices = calcularIndices({
+      hits, quemados, asistencias, catchesRecibidos, setsJugados, tirosTotales,
+      bloqueos, catches, esquives,
+      esquivesSinEsfuerzo: esquivesExitosos,
+      hitsRecibidos, tirosRecibidos
+    });
 
     const update = {
       equipo: equipoDoc._id,
@@ -1498,9 +1511,9 @@ const syncEstadisticasLigaAEstadisticaPorEvento = async (eventoId, jugadores) =>
       porcentajeOuts: pct(ponchado, tirosRecibidos),
       porcentajeCatches: pct(catches, catchesIntentos),
       porcentajeBloqueos: pct(bloqueos, bloqueosIntentos),
-      indiceAtaque: Number(j.indiceAtaque || 0),
-      indiceDefensa: Number(j.indiceDefensa || 0),
-      indicePoder
+      indiceAtaque: indices.indiceAtaque,
+      indiceDefensa: indices.indiceDefensa,
+      indicePoder: indices.indicePoder
     };
 
     bulk.push({

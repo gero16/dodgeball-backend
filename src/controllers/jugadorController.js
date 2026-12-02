@@ -2,6 +2,7 @@ const Jugador = require('../models/Jugador');
 const Equipo = require('../models/Equipo');
 const Evento = require('../models/Evento');
 const Estadistica = require('../models/Estadistica');
+const { calcularIndices } = require('../utils/estadisticas');
 
 // Crear nuevo jugador
 const crearJugador = async (req, res) => {
@@ -218,10 +219,11 @@ const actualizarEstadisticasJugador = async (req, res) => {
       catchesRecibidos: estadisticas.catchesRecibidos || 0,
       tirosTotales: estadisticas.tirosTotales || 0
     };
+    const indices = calcularIndices(update);
 
     const estadistica = await Estadistica.findOneAndUpdate(
       { jugador: jugadorId, equipo: equipoId, evento: partidoId },
-      { $set: { ...update, temporada, activo: true } },
+      { $set: { ...update, ...indices, temporada, activo: true } },
       { new: true, upsert: true }
     );
 
@@ -450,7 +452,11 @@ const obtenerEstadisticasJugador = async (req, res) => {
     const porEvento = Array.from(porEventoMap.values())
       .map((ev) => ({
         ...ev,
-        partidos: [...ev.partidos].sort((a, b) => {
+        estadisticas: { ...ev.estadisticas, ...calcularIndices(ev.estadisticas) },
+        partidos: [...ev.partidos].map((p) => ({
+          ...p,
+          estadisticas: { ...p.estadisticas, ...calcularIndices(p.estadisticas) }
+        })).sort((a, b) => {
           const ja = a.jornada || 0;
           const jb = b.jornada || 0;
           if (ja !== jb) return ja - jb;
@@ -509,7 +515,7 @@ const obtenerEstadisticasJugador = async (req, res) => {
             ? { _id: jugador.usuario._id, nombre: jugador.usuario.nombre, email: jugador.usuario.email }
             : null
         },
-        estadisticas,
+        estadisticas: { ...estadisticas, ...calcularIndices(estadisticas) },
         porEvento,
         equipos
       }
@@ -536,14 +542,27 @@ const obtenerRankingJugadores = async (req, res) => {
       { $match: match },
       { $group: {
         _id: '$jugador',
-        indicePoder: { $avg: '$indicePoder' },
-        hits: { $sum: '$hits' }
-      }},
-      { $sort: { indicePoder: -1 } },
-      { $limit: parseInt(limite) || 10 }
+        setsJugados: { $sum: '$setsJugados' },
+        tirosTotales: { $sum: '$tirosTotales' },
+        hits: { $sum: '$hits' },
+        quemados: { $sum: '$quemados' },
+        asistencias: { $sum: '$asistencias' },
+        catchesRecibidos: { $sum: '$catchesRecibidos' },
+        bloqueos: { $sum: '$bloqueos' },
+        catches: { $sum: '$catches' },
+        esquives: { $sum: '$esquives' },
+        esquivesSinEsfuerzo: { $sum: '$esquivesSinEsfuerzo' },
+        hitsRecibidos: { $sum: '$hitsRecibidos' },
+        tirosRecibidos: { $sum: '$tirosRecibidos' }
+      }}
     ]);
 
-    const jugadorIds = topAgg.map((r) => r._id).filter(Boolean);
+    const rankeados = topAgg
+      .map((r) => ({ ...r, ...calcularIndices(r) }))
+      .sort((a, b) => (b.indicePoder - a.indicePoder) || ((b.hits || 0) - (a.hits || 0)))
+      .slice(0, parseInt(limite) || 10);
+
+    const jugadorIds = rankeados.map((r) => r._id).filter(Boolean);
     if (jugadorIds.length === 0) {
       return res.json({ success: true, data: { jugadores: [] } });
     }
@@ -555,9 +574,18 @@ const obtenerRankingJugadores = async (req, res) => {
       .populate('usuario', 'nombre email')
       .lean();
 
-    const ordenMap = new Map(topAgg.map((r, i) => [r._id.toString(), i]));
+    const ordenMap = new Map(rankeados.map((r, i) => [r._id.toString(), { orden: i, indices: r }]));
     const jugadoresOrdenados = jugadores
-      .sort((a, b) => (ordenMap.get(a._id.toString()) ?? 999) - (ordenMap.get(b._id.toString()) ?? 999) );
+      .map((j) => {
+        const meta = ordenMap.get(j._id.toString());
+        return {
+          ...j,
+          indiceAtaque: meta?.indices?.indiceAtaque || 0,
+          indiceDefensa: meta?.indices?.indiceDefensa || 0,
+          indicePoder: meta?.indices?.indicePoder || 0
+        };
+      })
+      .sort((a, b) => (ordenMap.get(a._id.toString())?.orden ?? 999) - (ordenMap.get(b._id.toString())?.orden ?? 999));
 
     res.json({
       success: true,

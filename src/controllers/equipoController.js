@@ -3,6 +3,7 @@ const Equipo = require('../models/Equipo');
 const Jugador = require('../models/Jugador');
 const Evento = require('../models/Evento');
 const Estadistica = require('../models/Estadistica');
+const { calcularIndices } = require('../utils/estadisticas');
 
 // Crear nuevo equipo
 const crearEquipo = async (req, res) => {
@@ -131,31 +132,43 @@ const obtenerPartidosYEstadisticasEquipo = async (req, res) => {
         { $group: {
           _id: '$jugador',
           setsJugados: { $sum: '$setsJugados' },
+          tirosTotales: { $sum: '$tirosTotales' },
           hits: { $sum: '$hits' },
           quemados: { $sum: '$quemados' },
+          asistencias: { $sum: '$asistencias' },
+          catchesRecibidos: { $sum: '$catchesRecibidos' },
           catches: { $sum: '$catches' },
           bloqueos: { $sum: '$bloqueos' },
           esquives: { $sum: '$esquives' },
-          indicePoder: { $avg: '$indicePoder' }
-        }},
-        { $sort: { indicePoder: -1, hits: -1, quemados: -1, catches: -1, _id: 1 } },
-        { $limit: 3 }
+          esquivesSinEsfuerzo: { $sum: '$esquivesSinEsfuerzo' },
+          hitsRecibidos: { $sum: '$hitsRecibidos' },
+          tirosRecibidos: { $sum: '$tirosRecibidos' }
+        }}
       ]);
       const jugadorIds = topAgg.map((r) => r._id).filter(Boolean);
       const jugadores = jugadorIds.length > 0
         ? await Jugador.find({ _id: { $in: jugadorIds } }).select('nombre apellido').lean()
         : [];
       const jugadorMap = new Map(jugadores.map((j) => [j._id.toString(), [j.nombre, j.apellido].filter(Boolean).join(' ').trim() || 'Jugador']));
-      topJugadores = topAgg.map((r) => ({
-        nombreJugador: jugadorMap.get(r._id?.toString()) || 'Jugador',
-        setsJugados: Number(r.setsJugados) || 0,
-        hits: Number(r.hits) || 0,
-        quemados: Number(r.quemados) || 0,
-        catches: Number(r.catches) || 0,
-        bloqueos: Number(r.bloqueos) || 0,
-        esquives: Number(r.esquives) || 0,
-        poderLiga: Number(r.indicePoder) || 0
-      }));
+      topJugadores = topAgg
+        .map((r) => {
+          const indices = calcularIndices(r);
+          return {
+            nombreJugador: jugadorMap.get(r._id?.toString()) || 'Jugador',
+            setsJugados: Number(r.setsJugados) || 0,
+            hits: Number(r.hits) || 0,
+            quemados: Number(r.quemados) || 0,
+            catches: Number(r.catches) || 0,
+            bloqueos: Number(r.bloqueos) || 0,
+            esquives: Number(r.esquives) || 0,
+            indiceAtaque: indices.indiceAtaque,
+            indiceDefensa: indices.indiceDefensa,
+            indicePoder: indices.indicePoder,
+            poderLiga: indices.indicePoder
+          };
+        })
+        .sort((a, b) => b.indicePoder - a.indicePoder || b.hits - a.hits || b.quemados - a.quemados)
+        .slice(0, 3);
     }
 
     const eventos = await Evento.find({ activo: true })
@@ -186,6 +199,7 @@ const obtenerPartidosYEstadisticasEquipo = async (req, res) => {
       catchesRecibidos: 0,
       bloqueosIntentos: 0
     };
+    const jugadoresPoder = new Map();
 
     for (const ev of eventos) {
       const liga = ev.datosEspecificos?.liga;
@@ -239,6 +253,40 @@ const obtenerPartidosYEstadisticasEquipo = async (req, res) => {
           statsAcum.catchesIntentos += Number(j.catchesIntentos) || 0;
           statsAcum.catchesRecibidos += Number(j.catchesRecibidos) || 0;
           statsAcum.bloqueosIntentos += Number(j.bloqueosIntentos) || 0;
+
+          const nombreJugador = (j.nombreJugador || '').toString().trim();
+          if (!nombreJugador) continue;
+          const key = norm(nombreJugador);
+          if (!jugadoresPoder.has(key)) {
+            jugadoresPoder.set(key, {
+              nombreJugador,
+              setsJugados: 0,
+              tirosTotales: 0,
+              hits: 0,
+              quemados: 0,
+              asistencias: 0,
+              catchesRecibidos: 0,
+              catches: 0,
+              bloqueos: 0,
+              esquives: 0,
+              esquivesSinEsfuerzo: 0,
+              hitsRecibidos: 0,
+              tirosRecibidos: 0
+            });
+          }
+          const row = jugadoresPoder.get(key);
+          row.setsJugados += Number(j.setsJugados) || 0;
+          row.tirosTotales += Number(j.tirosTotales) || 0;
+          row.hits += Number(j.hits) || 0;
+          row.quemados += Number(j.quemados) || 0;
+          row.asistencias += Number(j.asistencias) || 0;
+          row.catchesRecibidos += Number(j.catchesRecibidos) || 0;
+          row.catches += Number(j.catches) || 0;
+          row.bloqueos += Number(j.bloqueos) || 0;
+          row.esquives += Number(j.esquives ?? j.dodges) || 0;
+          row.esquivesSinEsfuerzo += Number(j.esquivesExitosos ?? j.esquivesSinEsfuerzo) || 0;
+          row.hitsRecibidos += Number(j.hitsRecibidos) || 0;
+          row.tirosRecibidos += Number(j.tirosRecibidos) || 0;
         }
       }
     }
@@ -266,6 +314,22 @@ const obtenerPartidosYEstadisticasEquipo = async (req, res) => {
             statsAcum.bloqueosIntentos += Number(s.bloqueosIntentos || s.bloqueosIntentados) || 0;
         }
       }
+    }
+
+    if (jugadoresPoder.size > 0) {
+      topJugadores = Array.from(jugadoresPoder.values())
+        .map((row) => {
+          const indices = calcularIndices(row);
+          return {
+            ...row,
+            indiceAtaque: indices.indiceAtaque,
+            indiceDefensa: indices.indiceDefensa,
+            indicePoder: indices.indicePoder,
+            poderLiga: indices.indicePoder
+          };
+        })
+        .sort((a, b) => b.indicePoder - a.indicePoder || b.hits - a.hits || b.quemados - a.quemados)
+        .slice(0, 3);
     }
 
     partidosTodos.sort((a, b) => {
