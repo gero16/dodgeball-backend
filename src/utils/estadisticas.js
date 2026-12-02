@@ -417,7 +417,12 @@ function jugadoresDePartido(partido) {
       }
       const acc = map.get(key);
       const jugo = raw.jugoSet === true || raw.jugoSet === 1 || raw.jugoSet === 'true';
-      if (jugo) acc.setsJugados += 1;
+      const conDatos = [
+        'tirosTotales', 'hits', 'quemados', 'asistencias', 'tirosRecibidos', 'hitsRecibidos',
+        'dodges', 'esquives', 'esquivesExitosos', 'ponchado', 'catchesIntentos', 'catches',
+        'bloqueosIntentos', 'bloqueos', 'pisoLinea', 'catchesRecibidos'
+      ].some((k) => (parseInt(raw[k], 10) || 0) > 0);
+      if (jugo || conDatos) acc.setsJugados += 1;
       acc.tirosTotales += parseInt(raw.tirosTotales, 10) || 0;
       acc.hits += parseInt(raw.hits, 10) || 0;
       acc.quemados += parseInt(raw.quemados, 10) || 0;
