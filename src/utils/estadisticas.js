@@ -11,10 +11,10 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
  * Ataque, defensa y poder a partir de totales acumulados.
- * Ataque = raw / √sets + 0.5 * raw / tiros.
- * Defensa = (acciones positivas − impacto) / √sets + 0.2 * √tiros recibidos.
- * Poder = 0.65 * ataque + 0.35 * defensa.
- * Si el divisor es 0, ese término vale 0.
+ * Ataque penaliza cada catch recibido con 5.
+ * Defensa es la de la planilla.
+ * Poder en la liga usa la escala de esa columna.
+ * Si sets o tiros son 0, ese término queda en 0.
  */
 function calcularIndices(stats = {}) {
   const hits = numStat(stats.hits);
@@ -32,7 +32,7 @@ function calcularIndices(stats = {}) {
   const hitsRecibidos = numStat(stats.hitsRecibidos);
   const tirosRecibidos = numStat(stats.tirosRecibidos);
 
-  const rawAtaque = 0.5 * hits + quemados + 0.75 * asistencias - 0.5 * catchesRecibidos;
+  const rawAtaque = 0.5 * hits + quemados + 0.75 * asistencias - 5 * catchesRecibidos;
   const volumenAtaque = setsJugados > 0 ? rawAtaque / Math.sqrt(setsJugados) : 0;
   const eficienciaAtaque = tirosTotales > 0 ? rawAtaque / tirosTotales : 0;
   const ataque = volumenAtaque + 0.5 * eficienciaAtaque;
@@ -43,10 +43,13 @@ function calcularIndices(stats = {}) {
   const exposicion = 0.2 * Math.sqrt(Math.max(0, tirosRecibidos));
   const defensa = neta + exposicion;
 
+  // Escala de la columna "PODER en la liga" de la planilla.
+  const poder = 2.534705165011727 * ataque + 2.263602682129169 * defensa + 15.899939583772717;
+
   return {
     indiceAtaque: round2(ataque),
     indiceDefensa: round2(defensa),
-    indicePoder: round2(0.65 * ataque + 0.35 * defensa)
+    indicePoder: round2(poder)
   };
 }
 
